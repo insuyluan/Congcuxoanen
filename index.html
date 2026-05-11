@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sky Dodge 3D</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: radial-gradient(circle at top, #1a2459, #070914 70%);
+      }
+      #ui {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 20px;
+        box-sizing: border-box;
+      }
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 700;
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+      }
+      #message {
+        text-align: center;
+        align-self: center;
+        margin-bottom: 8vh;
+        padding: 14px 18px;
+        border-radius: 14px;
+        background: rgba(9, 14, 40, 0.65);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        max-width: min(92vw, 560px);
+        line-height: 1.4;
+        font-size: 15px;
+      }
+      .kbd {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-bottom-width: 2px;
+        border-radius: 6px;
+        padding: 1px 7px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ui">
+      <div class="topbar">
+        <div>🎮 Sky Dodge 3D</div>
+        <div id="score">Điểm: 0</div>
+      </div>
+      <div id="message">
+        Né các khối thiên thạch đang rơi! Dùng <span class="kbd">←</span>
+        <span class="kbd">→</span> hoặc <span class="kbd">A</span>
+        <span class="kbd">D</span>. Trên điện thoại: kéo ngang màn hình.<br />
+        Nhấn <span class="kbd">Space</span> để bắt đầu / chơi lại.
+      </div>
+    </div>
+
+    <script type="module">
+      import * as THREE from "https://unpkg.com/three@0.166.1/build/three.module.js";
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0x0b1027, 16, 65);
+
+      const camera = new THREE.PerspectiveCamera(
+        70,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        200,
+      );
+      camera.position.set(0, 7, 12);
+      camera.lookAt(0, 1, 0);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      document.body.appendChild(renderer.domElement);
+
+      const hemiLight = new THREE.HemisphereLight(0x9dc4ff, 0x1a1035, 1.2);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+      dirLight.position.set(8, 14, 4);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(1024, 1024);
+      scene.add(dirLight);
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(24, 220, 2, 60),
+        new THREE.MeshStandardMaterial({
+          color: 0x172047,
+          roughness: 0.82,
+          metalness: 0.15,
+        }),
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.z = -82;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const laneLines = new THREE.Group();
+      for (let z = 0; z > -220; z -= 10) {
+        const mark = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.02, 4.8),
+          new THREE.MeshStandardMaterial({ color: 0x86b6ff, emissive: 0x173c88 }),
+        );
+        mark.position.set(0, 0.02, z);
+        laneLines.add(mark);
+      }
+      scene.add(laneLines);
+
+      const stars = new THREE.Group();
+      const starGeometry = new THREE.SphereGeometry(0.08, 7, 7);
+      const starMaterial = new THREE.MeshBasicMaterial({ color: 0x9cbcff });
+      for (let i = 0; i < 160; i++) {
+        const s = new THREE.Mesh(starGeometry, starMaterial);
+        s.position.set(
+          (Math.random() - 0.5) * 60,
+          8 + Math.random() * 24,
+          -Math.random() * 180,
+        );
+        stars.add(s);
+      }
+      scene.add(stars);
+
+      const ship = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.55, 1.4, 6, 10),
+        new THREE.MeshStandardMaterial({
+          color: 0x4ce0ff,
+          emissive: 0x0c4c7f,
+          roughness: 0.45,
+          metalness: 0.72,
+        }),
+      );
+      body.rotation.z = Math.PI / 2;
+      body.castShadow = true;
+      ship.add(body);
+
+      const wingGeom = new THREE.BoxGeometry(1.7, 0.15, 0.5);
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xd2edff, metalness: 0.5 });
+      const wing = new THREE.Mesh(wingGeom, wingMat);
+      wing.position.set(0, -0.18, 0);
+      wing.castShadow = true;
+      ship.add(wing);
+
+      ship.position.set(0, 0.8, 4.5);
+      scene.add(ship);
+
+      const lanes = [-4, -2, 0, 2, 4];
+      const meteorPool = [];
+      const activeMeteors = [];
+
+      function spawnMeteor() {
+        const meteor =
+          meteorPool.pop() ||
+          new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.7 + Math.random() * 0.55, 0),
+            new THREE.MeshStandardMaterial({
+              color: 0xff9f43,
+              emissive: 0x4f1900,
+              roughness: 0.72,
+              metalness: 0.18,
+            }),
+          );
+        meteor.position.set(
+          lanes[Math.floor(Math.random() * lanes.length)],
+          0.85,
+          -80 - Math.random() * 25,
+        );
+        meteor.userData.spin = (Math.random() - 0.5) * 0.12;
+        meteor.castShadow = true;
+        scene.add(meteor);
+        activeMeteors.push(meteor);
+      }
+
+      const scoreEl = document.getElementById("score");
+      const messageEl = document.getElementById("message");
+
+      let started = false;
+      let gameOver = false;
+      let score = 0;
+      let moveDir = 0;
+      let spawnTimer = 0;
+      let speed = 0.45;
+      let touchX = null;
+
+      const keys = new Set();
+      window.addEventListener("keydown", (e) => {
+        keys.add(e.key.toLowerCase());
+        if (e.code === "Space" && (!started || gameOver)) resetGame();
+      });
+      window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+
+      window.addEventListener("pointerdown", (e) => {
+        touchX = e.clientX;
+        if (!started || gameOver) resetGame();
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (touchX == null || gameOver) return;
+        const dx = e.clientX - touchX;
+        moveDir = Math.max(-1, Math.min(1, dx * 0.02));
+      });
+      window.addEventListener("pointerup", () => {
+        touchX = null;
+        moveDir = 0;
+      });
+
+      function resetGame() {
+        for (const m of activeMeteors) {
+          scene.remove(m);
+          meteorPool.push(m);
+        }
+        activeMeteors.length = 0;
+        ship.position.x = 0;
+        score = 0;
+        speed = 0.45;
+        spawnTimer = 0;
+        started = true;
+        gameOver = false;
+        messageEl.style.display = "none";
+      }
+
+      function lose() {
+        gameOver = true;
+        messageEl.innerHTML = `💥 Bạn đã va chạm!<br/>Điểm cuối: <b>${Math.floor(
+          score,
+        )}</b><br/>Nhấn <span class="kbd">Space</span> để chơi lại.`;
+        messageEl.style.display = "block";
+      }
+
+      function updatePlayer() {
+        const left = keys.has("arrowleft") || keys.has("a");
+        const right = keys.has("arrowright") || keys.has("d");
+        const keyboardMove = (right ? 1 : 0) - (left ? 1 : 0);
+        const target = keyboardMove !== 0 ? keyboardMove : moveDir;
+        ship.position.x += target * 0.2;
+        ship.position.x = Math.max(-4.8, Math.min(4.8, ship.position.x));
+        ship.rotation.z = -target * 0.2;
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        stars.rotation.y += 0.0008;
+
+        if (started && !gameOver) {
+          updatePlayer();
+          spawnTimer -= 1;
+          if (spawnTimer <= 0) {
+            spawnMeteor();
+            spawnTimer = Math.max(18, 52 - score * 0.16);
+          }
+
+          speed += 0.0001;
+          score += speed * 0.18;
+          scoreEl.textContent = `Điểm: ${Math.floor(score)}`;
+
+          laneLines.children.forEach((m) => {
+            m.position.z += speed;
+            if (m.position.z > 8) m.position.z = -208;
+          });
+
+          for (let i = activeMeteors.length - 1; i >= 0; i--) {
+            const m = activeMeteors[i];
+            m.position.z += speed;
+            m.rotation.x += m.userData.spin;
+            m.rotation.y += m.userData.spin * 1.4;
+
+            const dz = Math.abs(m.position.z - ship.position.z);
+            const dx = Math.abs(m.position.x - ship.position.x);
+            if (dz < 1.15 && dx < 0.92) {
+              lose();
+            }
+
+            if (m.position.z > 9) {
+              scene.remove(m);
+              activeMeteors.splice(i, 1);
+              meteorPool.push(m);
+            }
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate();
+    </script>
+  </body>
+</html>
